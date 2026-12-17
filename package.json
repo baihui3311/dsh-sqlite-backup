@@ -1,0 +1,57 @@
+{
+  "name": "dsh-sqlite-backup",
+  "version": "0.3.0",
+  "description": "SQLite 本机扫描 + 定时备份 DSH 插件（纯 Node/TS，零原生依赖）",
+  "type": "module",
+  "main": "dist/glue/index.js",
+  "exports": {
+    ".": "./dist/glue/index.js",
+    "./server": "./dist/server.mjs",
+    "./client": "./client.js"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "preset.md",
+    "README.md",
+    "client.js"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": ["slots", "locale"],
+      "platform": "web"
+    }
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": ">=0.2.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "~1.31.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "*",
+    "@deepseek-ai/dsh-commands": "*",
+    "@deepseek-ai/dsh-llm": "*",
+    "@deepseek-ai/dsh-mcp-client": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": { "optional": true },
+    "@deepseek-ai/dsh-commands": { "optional": true },
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-mcp-client": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.0"
+  }
+}

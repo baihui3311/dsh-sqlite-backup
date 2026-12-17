@@ -1,0 +1,10 @@
+# 依赖
+node_modules/
+
+# 打包产物（npm pack / 发版 tgz，不入库）
+*.tgz
+
+# dev 脚本默认元数据目录（SQLITE_BACKUP_HOME 缺省值，scripts/dev.mjs）
+.dev-home/
+
+# 测试临时产物均在 os.tmpdir（engine/web/client 测试用 mkdtemp + 用后即删），仓库内无临时目录

@@ -1,0 +1,8 @@
+# dsh-sqlite-backup bundle patch
+# 单条目挂载 glue 插件；glue 在 apply() 内以 ctx.plugin 方式创建
+# @deepseek-ai/dsh-mcp-client 的 stdio 条目（command=process.execPath，args 指向 dist/server.mjs）。
+# 说明：宿主 Loader 的 !!js 表达式作用域仅提供 dshHomePath，无法在 YAML 内解析已安装包的
+# 绝对路径，故 stdio 条目由 glue 用 import.meta.url 解析后程序化挂载（见 README「与规格差异」）。
+- insert:
+    - id: sqlite-backup
+      name: dsh-sqlite-backup
