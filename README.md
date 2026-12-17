@@ -1,8 +1,8 @@
 # dsh-sqlite-backup
 
-仓库：https://github.com/baihui3311/dsh-sqlite-backup.git · 克隆构建：`git clone https://github.com/baihui3311/dsh-sqlite-backup.git && cd dsh-sqlite-backup && npm install && npm run build`
+本插件扫描本机全部固定磁盘上的 SQLite 数据库（自动识别 WAL 伴生文件、标记排除加密/损坏库），勾选后即可对指定文件夹建立定时备份：备份采用 SQLite Online Backup API 取得一致性快照（使用中的数据库也能安全备份，不直接复制文件），每次备份自动做完整性校验（integrity check + sha256）并支持 gzip 压缩与按份数保留；恢复采用两段式流程（计划预览 → 显式确认 → 覆盖前自动留底）。提供 **Web 面板**（左侧导航「SQLite 备份」：扫描 / 新建任务 / 任务与历史 / 恢复 / 设置五视图，v0.2.0 起）与**会话内 `/backup` 命令族**双入口，共暴露 20 个 MCP 工具（v0.3.0 起支持扫描中「结束扫描」）。一段式导语与社区发布稿见 [INTRO.md](INTRO.md)，完整使用说明见 [GUIDE.md](GUIDE.md)。
 
-SQLite 本机扫描 + 定时备份 DSH 插件（纯 Node/TS，零原生依赖）。扫描本机 SQLite 库、按宿主 schedule 定时一致性备份（gzip）、两段式安全恢复。
+仓库：https://github.com/baihui3311/dsh-sqlite-backup.git · 克隆构建：`git clone https://github.com/baihui3311/dsh-sqlite-backup.git && cd dsh-sqlite-backup && npm install && npm run build`
 
 - 运行时：Node `^22.19.0 || >=24.0.0`（与宿主同款）；SQLite 驱动 = `node:sqlite` 内置；MCP = `@modelcontextprotocol/sdk`。
 - 元数据：`%LOCALAPPDATA%\dsh-sqlite-backup\meta.db`（`SQLITE_BACKUP_HOME` 可整体迁移目录）。
