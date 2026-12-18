@@ -8,15 +8,21 @@
 - 元数据：`%LOCALAPPDATA%\dsh-sqlite-backup\meta.db`（`SQLITE_BACKUP_HOME` 可整体迁移目录）。
 - 零网络、不上传数据；备份产物只落本机。
 
-## 安装（验收阶段执行，本仓库不自动发布/安装）
+## 安装
+
+从 DeepSeek Harness「设置 → 插件市场」搜索「SQLite 备份 / dsh-sqlite-backup」安装；
+或命令行装入宿主 profile（npm/GitHub 通道均携带预编译 dist，无需构建）：
 
 ```bash
-# 构建预编译 dist（npm/git 安装均携带 dist）
-npm install
-npm run build
+dsh plugin --profile <p> add dsh-sqlite-backup                                 # npm 通道
+dsh plugin --profile <p> add https://github.com/baihui3311/dsh-sqlite-backup   # GitHub 通道
+```
 
-# 装入宿主 profile（由用户/验收阶段明确执行）
-dsh plugin --profile <p> add dsh-sqlite-backup
+从源码构建（开发场景）：
+
+```bash
+npm install
+npm run build      # tsc 编译 src→dist（server.mjs/worker.js）与 glue→dist/glue
 ```
 
 bundle 经 `cordis.patch.yml` 挂载 glue 插件 `dsh-sqlite-backup`；glue 在 `apply()` 内以 `ctx.plugin` 创建
@@ -88,10 +94,9 @@ v0.3.0 工具面 +`scan_cancel`（19→20，见下节），`cordis.patch.yml` �
 幂等注册；路径冲突等注册失败捕获降级（面板面缺席，`/backup` 命令面不受影响），连续 3 次注册抛错即停止重试
 （首错 + 放弃各留一条诊断日志，不刷屏）；effect disposer 清轮询、注销路由、摘除 index-inject 监听。
 
-**升级安装（验收阶段执行，本仓库不自动发布/安装/重启）**：build → `npm pack` 出 0.3.0 tgz → 先测试 profile
-`dsh plugin --profile <测试profile> add <tgz>` 过 §14.8/§15.5 验收 → `dsh plugin --profile m10-web update`（异常时
-remove+add 兜底；meta.db 在 %LOCALAPPDATA%，任务与历史无损）→ **重启宿主时机待用户指令** → 刷新页面。
-回滚 = remove + add 旧版 0.2.0 tgz（数据结构零变化，canceled 为自由 TEXT 终态、旧版可读）。
+**升级 / 回滚**：新版本发布后 `dsh plugin --profile <p> update` 升级（异常时 remove+add 兜底；
+meta.db 在 %LOCALAPPDATA%，任务与历史无损），升级后重启宿主并刷新页面生效。
+回滚 = remove + add 旧版 tgz（0.2.0 → 0.3.0 数据结构零变化，canceled 为自由 TEXT 终态、旧版可读）。
 
 ## 面板三项改进（v0.3.0 增量，功能稿 v3.1 §15）
 

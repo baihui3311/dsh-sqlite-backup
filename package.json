@@ -1,6 +1,7 @@
 {
   "name": "dsh-sqlite-backup",
   "version": "0.3.0",
+  "private": false,
   "description": "SQLite 本机扫描 + 定时备份 DSH 插件（纯 Node/TS，零原生依赖）",
   "type": "module",
   "main": "dist/glue/index.js",
@@ -9,11 +10,17 @@
     "./server": "./dist/server.mjs",
     "./client": "./client.js"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baihui3311/dsh-sqlite-backup.git"
+  },
+  "homepage": "https://github.com/baihui3311/dsh-sqlite-backup#readme",
   "files": [
     "dist",
     "cordis.patch.yml",
     "preset.md",
     "README.md",
+    "CHANGELOG.md",
     "client.js"
   ],
   "dsh": {
@@ -33,7 +40,7 @@
     "build": "node scripts/build.mjs",
     "dev": "node scripts/dev.mjs",
     "smoke": "node scripts/smoke.mjs",
-    "test": "node --test test/"
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "~1.31.0"
