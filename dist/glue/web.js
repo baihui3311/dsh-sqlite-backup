@@ -382,9 +382,15 @@ export function setupWebPanel(ctx, callTool) {
                 }
             }
         };
-        const disposeInject = ctx.on('webserver/index-inject', ((table) => {
+        // v0.3.2：global 选项必须——打包版宿主（webserver 0.3.0-rc.x + cordis 4.2.1）以 WebServer 服务实例为
+        // dispatch thisArg（ctx.emit(this, …)），cordis 按 Service 的 isolate filter 过滤监听者；插件 ctx 与
+        // webServer 服务在打包形态分属不同 isolate 域，不加 global 会被静默过滤 → index 页面拿不到
+        // __SQLITE_BACKUP_TOKEN__ → 面板 API 全部 401（monorepo 0.2.x 版 emit 无 thisArg 不过滤，故开发态一直正常）。
+        // global=true 为 cordis 官方出口（"Receive the event regardless of context filter checks"），两版宿主行为一致。
+        const injectListener = ((table) => {
             table.push(tokenInjection(token));
-        }));
+        });
+        const disposeInject = ctx.on('webserver/index-inject', injectListener, { global: true });
         if (typeof ctx.inject === 'function')
             ctx.inject(['webServer'], (scope) => tryRegister(scope));
         tryRegister();
