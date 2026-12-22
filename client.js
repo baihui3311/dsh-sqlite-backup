@@ -79,14 +79,21 @@ window.__ModuleLoader__.load({
 			progressBar: (pct) => ({ height: "100%", width: pct + "%", background: C.primary, transition: "width .4s" })
 		};
 
-		// ---------- API 封装（同源相对路径 + capability token 头） ----------
-		function api(op, args) {
+		// ---------- API 封装（同源相对路径 + capability token 双通道：header 或 HttpOnly cookie） ----------
+		// v0.3.3：页面加载即请求 auth 端点建立 cookie 通道（宿主注入失效时令牌仍可送达）；
+		// header 通道保留（window.__SQLITE_BACKUP_TOKEN__ 存在时照旧回传），服务端双通道任一命中即可。
+		// authReady 共享 promise：首次 API 前等待 cookie 建立，消除竞态（auth 同源本地，延迟可忽略）。
+		let authReady = Promise.resolve();
+		try { authReady = fetch("sqlite-backup/auth", { cache: "no-store" }).then(() => { }).catch(() => { }); } catch (e) { /* 环境不支持 fetch/相对 URL 时同步抛——不阻塞，header 通道或既有 cookie 仍可命中 */ }
+		async function api(op, args) {
+			try { await authReady; } catch { /* auth 失败不阻塞——header 通道或既有 cookie 仍可命中 */ }
 			const token = window.__SQLITE_BACKUP_TOKEN__ || "";
 			const opts = {
 				method: "POST", cache: "no-store",
-				headers: { "content-type": "application/json", "x-sqlite-backup-token": token },
+				headers: { "content-type": "application/json" },
 				body: JSON.stringify(args || {})
 			};
+			if (token) opts.headers["x-sqlite-backup-token"] = token;
 			// W-3：fetch 兜底超时（65s，略大于宿主 60s 工具超时），避免请求永久悬挂占用轮询
 			if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") opts.signal = AbortSignal.timeout(65000);
 			return fetch("sqlite-backup/api/" + op, opts)
@@ -94,7 +101,9 @@ window.__ModuleLoader__.load({
 				.then(({ http, j }) => {
 					if (http === 200 && j && j.ok !== false) return j;
 					const e = (j && j.error) || {};
-					const err = new Error(e.message || (http === 401 ? "capability token 缺失或不符（请刷新页面；宿主需支持 index-inject 下发）" : http === 403 ? "跨源请求被拒绝" : "请求失败 HTTP " + http));
+					const err = new Error(e.message || (http === 401
+						? "capability token 缺失或不符（已尝试 cookie 通道仍被拒：请刷新页面重建凭据；若仍失败请检查插件版本与宿主重启状态）"
+						: http === 403 ? "跨源请求被拒绝" : "请求失败 HTTP " + http));
 					err.code = e.code || "http_" + http;
 					throw err;
 				})

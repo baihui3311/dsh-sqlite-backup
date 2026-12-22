@@ -3,6 +3,38 @@
 所有对外可见的变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本语义遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.3.3] - 2026-12-22
+
+打包桌面版真机复测后的加固发版：令牌送达通道去宿主化 + 第二处打包形态工具接口适配。
+
+### Fixed
+
+- **打包版宿主工具执行失败（后端不可用：Tool batch execution failed）**：打包版宿主（dsh-tools 0.3.0-rc.x）
+  的 `ctx.tools.execute` 为**批量形态**（`{ calls: [{ id, name, arguments: JSON 字符串 }], signal }`，
+  返回 `{ results: [...] }`），开发 monorepo 宿主（0.2.x）为单调用形态——插件单调用输入在打包形态
+  抛 `ToolBatchExecutionError`（cause：`executeToolBatch` 解构 `input.calls` 得 undefined），面板与
+  `/backup` 命令面的全部工具调用不可用。修复：`glue/host-tool.ts` 按宿主服务形状探测（打包版独有
+  `selectRoot`）自适应两种形态，对上层调用方透明。
+- **令牌送达通道去宿主化加固（cookie 双通道）**：index-inject 依赖宿主注入机制，宿主演化已两次踩坑
+  （v0.3.1 exports、v0.3.2 emit receiver 过滤）。新增同源 `GET /sqlite-backup/auth` 端点：校验通过后
+  Set-Cookie 下发 capability token（HttpOnly + SameSite=Lax + Path=/sqlite-backup + Max-Age 7 天），
+  API 校验改为**请求头或同源 cookie 双通道任一命中**（恒时比较不变；同源校验前置不变，安全边界不削弱）。
+  token 仍每次启动随机、重启轮换（旧凭据 401、刷新页面即获得新凭据）；index-inject 通道保留并行。
+  `client.js` 页面加载即请求 auth 建立 cookie 通道（与首次 API 的竞态经共享 promise 消除），401 文案
+  给出明确指引。
+
+### Verified（打包宿主真机实测，隔离 profile + 打包真实产物）
+
+- 0.3.2 的 `{ global: true }` 注入修复在真实打包宿主（0.3.0-rc.4 webserver + cordis 4.2.1）验证有效
+  （index 页面携带 `__SQLITE_BACKUP_TOKEN__`）——若升级后仍 401，请先确认实际安装版本 ≥ 0.3.2 并刷新页面。
+- 0.3.3 真机全功能自检 33/33：扫描（全量/增量/取消/幂等/未知 id）、四周期建任务（daily/weekly/every/cron
+  的 host_schedule_request）、立即备份全流水、历史/库存/校验/保留预览、恢复两段式（plan→确认→执行→完成）、
+  设置读写、目录列举、无凭据 401；token 轮换（重启后旧凭据 401、auth 后新凭据 200）。
+
+### Changed
+
+- 无规格变化：20 个 MCP 工具签名、`/backup` 命令族、安全边界（同源校验 + token 恒时比较 + 白名单）零改动。
+
 ## [0.3.2] - 2026-12-21
 
 兼容性修复：打包桌面版 DSH 下 Web 面板 API 全部 401（capability token 未送达页面）。

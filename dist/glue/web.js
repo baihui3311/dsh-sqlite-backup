@@ -15,6 +15,12 @@ export const ROUTE_PATH = '/sqlite-backup';
 export const TOKEN_HEADER = 'x-sqlite-backup-token';
 /** index-inject 下发 token 的 globalThis 属性名。 */
 export const TOKEN_GLOBAL = '__SQLITE_BACKUP_TOKEN__';
+/** v0.3.3 cookie 通道：auth 端点下发的 HttpOnly 同源 cookie（送达不再依赖宿主 index 注入）。
+ *  动机：宿主注入机制两次形态演化踩坑（exports、emit receiver 过滤）；cookie 由面板路由自行下发，
+ *  宿主无论怎么演化都不受影响。index-inject 通道保留（双通道并行）。 */
+export const TOKEN_COOKIE = 'sqlite_backup_token';
+/** cookie Max-Age（7 天；token 实际随宿主重启轮换，页面每次加载经 auth 刷新 cookie）。 */
+const TOKEN_COOKIE_MAX_AGE = 7 * 24 * 3600;
 /** op 白名单：op 名 = 工具名；每个 op 只透传该工具 inputSchema 声明的参数键。
  *  白名单外的工具名/参数一律拒绝——防面板端点沦为任意 MCP 工具代理（§14.9 第 3 条）。 */
 export const API_OPS = {
@@ -112,17 +118,47 @@ export function checkSameOrigin(req, getOrigin) {
     return true;
 }
 /** 恒时比较 token（sha256 归一长度后 timingSafeEqual）。 */
-export function checkToken(req, token) {
-    const got = header(req, TOKEN_HEADER);
-    if (typeof got !== 'string' || got === '')
-        return false;
+function tokenEquals(got, token) {
     const a = createHash('sha256').update(got).digest();
     const b = createHash('sha256').update(token).digest();
     return timingSafeEqual(a, b);
 }
+/** capability token 校验（v0.3.3 双通道）：请求头 `X-SQLite-Backup-Token` 或同源 HttpOnly cookie
+ *  （auth 端点下发）任一命中即可；比较均为恒时。缺失/不符 → false。 */
+export function checkToken(req, token) {
+    const got = header(req, TOKEN_HEADER);
+    if (typeof got === 'string' && got !== '' && tokenEquals(got, token))
+        return true;
+    const cookie = header(req, 'cookie');
+    if (typeof cookie !== 'string' || cookie === '')
+        return false;
+    for (const pair of cookie.split(';')) {
+        const eq = pair.indexOf('=');
+        if (eq === -1)
+            continue;
+        const name = pair.slice(0, eq).trim();
+        if (name !== TOKEN_COOKIE)
+            continue;
+        const value = pair.slice(eq + 1).trim();
+        if (value === '')
+            return false;
+        return tokenEquals(value, token);
+    }
+    return false;
+}
 /** 请求作用域 API 分发：方法/同源/token/op 白名单/参数白名单 → callTool。
  *  signal 为请求作用域取消信号（浏览器断连时 abort），透传给工具调用。 */
 export async function handleApi(req, deps, signal) {
+    // v0.3.3 auth 端点：同源 GET 即下发 capability token cookie（HttpOnly + SameSite=Lax + Path 限定插件前缀）；
+    // 该端点本身不要求 token（它是令牌送达通道），同源校验前置（CSRF 防护与 API 一致）。
+    if (req.pathname === `${ROUTE_PATH}/auth`) {
+        if (req.method !== 'GET')
+            return fail(405, 'method_not_allowed', '仅接受 GET');
+        if (!checkSameOrigin(req, deps.getOrigin))
+            return fail(403, 'cross_origin_rejected', '跨源请求被拒绝');
+        const cookie = `${TOKEN_COOKIE}=${deps.token}; HttpOnly; SameSite=Lax; Path=${ROUTE_PATH}; Max-Age=${TOKEN_COOKIE_MAX_AGE}`;
+        return { status: 200, json: { ok: true }, headers: { 'set-cookie': cookie } };
+    }
     if (req.method !== 'POST')
         return fail(405, 'method_not_allowed', '仅接受 POST');
     if (!checkSameOrigin(req, deps.getOrigin))
@@ -329,7 +365,8 @@ export function createWebHandler(deps) {
         }
         if (res.destroyed || res.headersSent)
             return;
-        res.writeHead(out.status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...out.headers };
+        res.writeHead(out.status, headers);
         res.end(JSON.stringify(out.json));
     };
 }

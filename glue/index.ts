@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url'
-import type { Context, CommandInvocation, CommandResult, ToolExecutionResult, PostToolDecision, PostToolExec } from '@deepseek-ai/cordis'
+import type { Context, CommandInvocation, CommandResult, PostToolDecision, PostToolExec } from '@deepseek-ai/cordis'
 import { CommandDefinitionId, ToolCallId } from './brand.js'
 import * as McpClient from '@deepseek-ai/dsh-mcp-client'
 import { formatCard } from './cards.js'
 import { GLUE_CALL_PREFIX, isOwnCall, extractToolJson, additiveContent } from './result.js'
+import { executeHostTool } from './host-tool.js'
 import { setupWebPanel, createPanelCallTool } from './web.js'
 
 export const name = 'dsh-sqlite-backup'
@@ -18,10 +19,11 @@ function sleep(ms: number): Promise<void> {
 /** 经宿主工具运行时调用 MCP 工具，解析 JSON 结果。
  *  B-1：读程序化 value（宿主 accept+content 投影保留原始 MCP 返回），不读可能被卡片替换的 content。 */
 async function callTool(ctx: Context, tool: string, args: Record<string, unknown>, inv?: CommandInvocation): Promise<Record<string, unknown>> {
-  const result: ToolExecutionResult = await ctx.tools.execute({
-    callId: ToolCallId(`${GLUE_CALL_PREFIX}${tool}-${Date.now()}`),
+  // v0.3.3：形态自适应（monorepo 单调用 / 打包版 batch，见 glue/host-tool.ts）
+  const result = await executeHostTool(ctx, {
+    callId: ToolCallId(`${GLUE_CALL_PREFIX}${tool}-${Date.now()}`) as unknown as string,
     name: `${PREFIX}${tool}`,
-    arguments: args,
+    args,
     agent: inv?.agent,
     signal: inv?.signal,
   })
@@ -231,5 +233,10 @@ export function apply(ctx: Context): void {
   //    经 createPanelCallTool 转发既有 19 工具；webServer 缺失时面板面静默缺席，命令面不受影响。
   //    W1：面板路径不复用命令面 callTool（其 signal 取自 inv，面板无 inv 会传 undefined，
   //    宿主 execute 直接解引用 .aborted → TypeError）；createPanelCallTool 每请求自建 AbortSignal。
-  setupWebPanel(ctx, createPanelCallTool((input) => ctx.tools.execute(input), ToolCallId))
+  setupWebPanel(ctx, createPanelCallTool((input) => executeHostTool(ctx, {
+    callId: input.callId,
+    name: input.name,
+    args: input.arguments,
+    signal: input.signal,
+  }), ToolCallId))
 }

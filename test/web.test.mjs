@@ -6,7 +6,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { API_OPS, LOCAL_OPS, ROUTE_PATH, TOKEN_HEADER, TOKEN_GLOBAL, handleApi, checkSameOrigin, tokenInjection, createWebHandler, createPanelCallTool, setupWebPanel, browseDirs } from '../dist/glue/web.js'
+import { API_OPS, LOCAL_OPS, ROUTE_PATH, TOKEN_HEADER, TOKEN_GLOBAL, TOKEN_COOKIE, handleApi, checkSameOrigin, tokenInjection, createWebHandler, createPanelCallTool, setupWebPanel, browseDirs } from '../dist/glue/web.js'
 
 const TOKEN = 'test-token-0123456789abcdef'
 const ORIGIN = 'http://127.0.0.1:3080'
@@ -483,4 +483,54 @@ test('browse_dirs: V-1 非字符串 path → 400 bad_path（不再静默转 unde
   assert.equal((await handleApi(req('browse_dirs', { path: 'C:\\' }), d)).status, 200)
   assert.equal((await handleApi(req('browse_dirs', undefined), d)).status, 200)
   assert.deepEqual(seen, ['C:\\', undefined])
+})
+
+// ---------- v0.3.3：auth 端点（cookie 令牌通道）+ 双通道校验 ----------
+
+function authReq(headers = {}, method = 'GET') {
+  return {
+    method,
+    pathname: `${ROUTE_PATH}/auth`,
+    headers: { 'sec-fetch-site': 'same-origin', origin: ORIGIN, ...headers },
+    body: undefined,
+  }
+}
+
+test('web: auth 端点——同源 GET 下发 HttpOnly+SameSite=Lax cookie（token 值、Path 限定插件前缀）', async () => {
+  const d = deps()
+  const r = await handleApi(authReq(), d)
+  assert.equal(r.status, 200)
+  assert.equal(r.json.ok, true)
+  const c = r.headers?.['set-cookie'] ?? ''
+  assert.ok(c.startsWith(`${TOKEN_COOKIE}=${TOKEN};`), 'cookie 名与值=capability token')
+  assert.ok(c.includes('HttpOnly'), 'HttpOnly')
+  assert.ok(c.includes('SameSite=Lax'), 'SameSite=Lax')
+  assert.ok(c.includes(`Path=${ROUTE_PATH}`), 'Path 限定 /sqlite-backup')
+  assert.ok(c.includes('Max-Age='), '带 Max-Age')
+})
+
+test('web: auth 端点——跨源 403、非 GET 405；既有 API 无凭据仍 401（语义不变）', async () => {
+  const d = deps()
+  assert.equal((await handleApi(authReq({ 'sec-fetch-site': 'cross-site' }), d)).status, 403)
+  assert.equal((await handleApi(authReq({}, 'POST'), d)).status, 405)
+  const noCred = req('list_tasks', {})
+  delete noCred.headers[TOKEN_HEADER]
+  assert.equal((await handleApi(noCred, d)).status, 401)
+})
+
+test('web: cookie 通道——HttpOnly cookie 命中即 200（无需请求头），错值 401，跨源正确 cookie 仍 403', async () => {
+  const d = deps()
+  const cookieOnly = req('list_tasks', {}, { cookie: `${TOKEN_COOKIE}=${TOKEN}` })
+  delete cookieOnly.headers[TOKEN_HEADER]
+  assert.equal((await handleApi(cookieOnly, d)).status, 200, 'cookie 命中（恒时比较）')
+  assert.deepEqual(d.calls, [{ tool: 'list_tasks', args: {} }])
+  const badCookie = req('list_tasks', {}, { cookie: `${TOKEN_COOKIE}=wrong-value` })
+  delete badCookie.headers[TOKEN_HEADER]
+  assert.equal((await handleApi(badCookie, d)).status, 401)
+  // header + cookie 双双在场：任一命中即可
+  const both = req('list_tasks', {}, { cookie: `${TOKEN_COOKIE}=nope` })
+  assert.equal((await handleApi(both, d)).status, 200, 'header 命中即过（cookie 错值不影响）')
+  const crossCookie = req('list_tasks', {}, { cookie: `${TOKEN_COOKIE}=${TOKEN}`, 'sec-fetch-site': 'cross-site' })
+  delete crossCookie.headers[TOKEN_HEADER]
+  assert.equal((await handleApi(crossCookie, d)).status, 403, '同源校验前置，cookie 通道不绕过')
 })

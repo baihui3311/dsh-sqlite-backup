@@ -31,13 +31,24 @@ declare module '@deepseek-ai/cordis' {
     agent?: unknown
     signal?: AbortSignal
   }
+  // v0.3.3：打包版宿主（0.3.0-rc.x）execute 为 batch 形态（calls 数组、arguments 为 JSON 字符串）；
+  // monorepo 0.2.x 为单调用形态。executeHostTool 按服务形状探测后择一传入。
+  export interface ToolBatchExecutionInput {
+    calls: Array<{ id: string; name: string; arguments: string }>
+    agent?: unknown
+    signal?: AbortSignal
+  }
+  export interface ToolBatchExecutionResult {
+    results: Array<{ callId?: string; result?: { isError?: boolean; value?: unknown; content?: ContentBlock[] } }>
+    concluded?: boolean
+  }
   // MCP 桥接工具的 value 为 McpResult：{ content: JsonValue[]（原始 MCP 文本块）, structuredContent? }。
   // accept+content 投影仅替换 content、保留 value（宿主 core/tools postExecute 已核实）。
   export type ToolExecutionResult =
     | { isError: false; value: unknown; content: ContentBlock[]; meta?: unknown }
     | { isError: true; value?: unknown; content?: ContentBlock[]; error?: unknown }
   export interface ToolsService {
-    execute(input: ToolExecutionInput): Promise<ToolExecutionResult>
+    execute(input: ToolExecutionInput | ToolBatchExecutionInput): Promise<ToolExecutionResult | ToolBatchExecutionResult>
   }
   export interface PostToolExec {
     /** 宿主 ToolExecution 携带 callId（extends ToolExecutionInput）；glue 据此跳过自我投影。 */

@@ -144,6 +144,7 @@ test('client W5: DirPicker 渲染层零过滤——dot 开头目录可见、可�
   const mod = loadClient(h.React)
   const listings = { '': DRIVES, 'D:\\': D_ROOT, 'D:\\.acc-work': ACC_WORK }
   globalThis.fetch = async (url, opts) => {
+    if (String(url).endsWith('sqlite-backup/auth')) return { status: 200, json: async () => ({ ok: true }) } // v0.3.3 auth 通道
     const body = JSON.parse(opts.body)
     assert.ok(String(url).endsWith('sqlite-backup/api/browse_dirs'))
     return { status: 200, json: async () => listings[body.path ?? ''] }
@@ -178,7 +179,8 @@ test('client V-2: 并发列举序列守卫——过期响应丢弃，列表恒�
   const pending = {}
   let useDeferred = false
   globalThis.fetch = async (url, opts) => {
-    const body = JSON.parse(opts.body)
+    if (String(url).endsWith('sqlite-backup/auth')) return { status: 200, json: async () => ({ ok: true }) } // v0.3.3 auth 通道
+    const body = opts.body === undefined ? {} : JSON.parse(opts.body)
     const key = body.path ?? ''
     if (!useDeferred) return { status: 200, json: async () => (key === '' ? DRIVES : D_ROOT) }
     return { status: 200, json: () => new Promise((res) => { pending[key] = res }) }
@@ -212,7 +214,10 @@ test('client V-2: 卸载后 in-flight 响应不再 setState（不重渲染、不
   const h = createHarness()
   const mod = loadClient(h.React)
   let resolveJson
-  globalThis.fetch = async () => ({ status: 200, json: () => new Promise((res) => { resolveJson = res }) })
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('sqlite-backup/auth')) return { status: 200, json: async () => ({ ok: true }) } // v0.3.3 auth 通道
+    return { status: 200, json: () => new Promise((res) => { resolveJson = res }) }
+  }
   try {
     h.mount(h.React.createElement(mod.__test.DirPicker, { onPick: () => {}, onClose: () => {} }))
     await h.flush()

@@ -154,6 +154,16 @@ gzip 压缩（`.db.gz`）· keep_count=30、保底 1 份不可关 · 全部本�
    monorepo 0.2.x 分发无 receiver 不过滤，故仅打包形态暴露）。现以 `{ global: true }` 注册（cordis 官方
    出口），两版宿主行为一致；token 每次启动随机生成、刷新页面即取新 token、轮换后旧 token 401 的语义不变。
    机制级复现与回归用例见 CHANGELOG 0.3.2。
+9. **（v0.3.3）令牌双通道 + 工具执行形态自适应（打包形态加固）**：
+   - **工具执行**：打包版宿主 `ctx.tools.execute` 为批量形态（`calls` 数组、arguments 为 JSON 字符串），
+     monorepo 为单调用形态——`glue/host-tool.ts` 按服务形状探测（打包版独有 `selectRoot`）自适应，
+     对上层透明（真机根因：单调用输入在打包形态抛 ToolBatchExecutionError）。
+   - **令牌送达**：新增同源 `GET /sqlite-backup/auth` 下发 capability token cookie（HttpOnly + SameSite=Lax +
+     Path=/sqlite-backup + 7 天），API 校验为**请求头或同源 cookie 双通道任一命中**（恒时比较、同源校验前置
+     不变）；token 仍每次启动随机、重启轮换；index-inject 通道保留并行。`client.js` 页面加载即请求 auth
+     建立通道。宿主注入机制无论怎么演化，令牌送达不再受影响。
+   - 真机实测（打包宿主隔离 profile）：全功能自检 33/33 + token 轮换（旧凭据 401/新凭据 200），见
+     CHANGELOG 0.3.3。
 
 ## 已知风险（供评审/验收）
 

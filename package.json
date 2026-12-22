@@ -1,6 +1,6 @@
 {
   "name": "dsh-sqlite-backup",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": false,
   "description": "SQLite 本机扫描 + 定时备份 DSH 插件（纯 Node/TS，零原生依赖）",
   "type": "module",
@@ -28,7 +28,10 @@
       "patch": "./cordis.patch.yml"
     },
     "client": {
-      "inject": ["slots", "locale"],
+      "inject": [
+        "slots",
+        "locale"
+      ],
       "platform": "web"
     }
   },
@@ -52,10 +55,18 @@
     "@deepseek-ai/dsh-mcp-client": "*"
   },
   "peerDependenciesMeta": {
-    "@deepseek-ai/cordis": { "optional": true },
-    "@deepseek-ai/dsh-commands": { "optional": true },
-    "@deepseek-ai/dsh-llm": { "optional": true },
-    "@deepseek-ai/dsh-mcp-client": { "optional": true }
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-mcp-client": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
