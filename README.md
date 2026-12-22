@@ -141,6 +141,12 @@ gzip 压缩（`.db.gz`）· keep_count=30、保底 1 份不可关 · 全部本�
    （localhost ↔ 127.0.0.1，避免用户以 localhost 打开页面时面板自锁）；index-inject 机制已核实存在，token 恒为必需
    （未做「仅同源」降级）。`plugin_settings` 出参 `version` 在 v0.2.0 曾为 server 侧字面量 `0.1.0`（当时 server 零改动），
    **v0.3.0 已修（W4）**：改读包内 package.json，随包版本展示。
+7. **（v0.3.1）brand 导入兼容打包版宿主**：glue 曾运行时导入 `@deepseek-ai/dsh-commands/brand`（打包安装版宿主
+   0.3.0-rc.x 的 exports 白名单已移除该子路径，模块加载即抛 `ERR_PACKAGE_PATH_NOT_EXPORTED`、整插件不可用；
+   开发 monorepo 0.2.x 版曾暴露）。宿主 brand 构造器实为恒等（`return id as T`，无验证），故改为本地恒等
+   构造器（`glue/brand.ts`），运行时行为零差异；`ToolCallId` 同步本地化。glue 对宿主包的运行时导入从此
+   仅剩 `@deepseek-ai/dsh-mcp-client` 主入口（exports `.` 白名单内）；`npm run build` 内置
+   `scripts/check-host-imports.mjs` 静态合规检查（对照打包版 exports 白名单实测清单），防同类回归。
 
 ## 已知风险（供评审/验收）
 

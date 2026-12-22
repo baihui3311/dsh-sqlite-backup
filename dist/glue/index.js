@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand';
-import { ToolCallId } from '@deepseek-ai/dsh-llm';
+import { CommandDefinitionId, ToolCallId } from './brand.js';
 import * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import { formatCard } from './cards.js';
 import { GLUE_CALL_PREFIX, isOwnCall, extractToolJson, additiveContent } from './result.js';

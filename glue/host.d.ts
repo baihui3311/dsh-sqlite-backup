@@ -63,13 +63,9 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-declare module '@deepseek-ai/dsh-commands/brand' {
-  export function CommandDefinitionId(id: string): string
-}
-
-declare module '@deepseek-ai/dsh-llm' {
-  export function ToolCallId(id: string): string
-}
+// 注（v0.3.1）：CommandDefinitionId / ToolCallId 改为本地恒等构造器（glue/brand.ts）——
+// 打包版宿主 exports 白名单未暴露 brand 子路径（@deepseek-ai/dsh-commands/brand 已移除），
+// 运行时导入会 ERR_PACKAGE_PATH_NOT_EXPORTED；故不再声明/导入这两个宿主模块。
 
 declare module '@deepseek-ai/dsh-mcp-client' {
   const plugin: { name: string; inject: string[]; apply: (ctx: unknown, config: unknown) => void }

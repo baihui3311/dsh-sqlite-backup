@@ -3,6 +3,27 @@
 所有对外可见的变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本语义遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.3.1] - 2026-12-21
+
+兼容性修复：打包安装版 DSH（app.asar 形态）下插件加载即失败的导入错误。
+
+### Fixed
+
+- **打包版宿主加载失败（ERR_PACKAGE_PATH_NOT_EXPORTED）**：glue 曾运行时导入
+  `@deepseek-ai/dsh-commands/brand`（CommandDefinitionId）；打包版宿主（0.3.0-rc.x）的 exports 白名单
+  已移除该子路径（开发 monorepo 0.2.x 版曾暴露），模块加载即抛错，整插件（MCP 挂载、`/backup` 命令族、
+  Web 面板）在打包安装形态下全部不可用。现改为本地恒等构造器（`glue/brand.ts`）——宿主 brand 函数
+  实为恒等（`return id as T`，无验证），运行时行为零差异。`ToolCallId` 同步本地化（打包版 dsh-llm
+  主入口虽仍导出，但宿主实现同为恒等；本地化后 glue 对宿主包的运行时导入收敛到唯一必要的
+  `@deepseek-ai/dsh-mcp-client` 主入口，消除宿主包加载链差异面）。
+- 新增 `scripts/check-host-imports.mjs` 导入合规检查（`npm run build` 自动执行）：静态扫描 glue 产物
+  全部 `@deepseek-ai/*` 运行时导入，逐一对照打包版宿主 exports 白名单（实测提取自 0.3.0-rc.4），
+  白名单外子路径直接构建失败，防同类回归。
+
+### Changed
+
+- 无功能变化：20 个 MCP 工具、`/backup` 命令族、Web 面板、安全边界均零改动。
+
 ## [0.3.0] - 2026-12-18
 
 首个市场化发布版本：SQLite 本机扫描 + 定时备份 DSH 插件（Web 面板 + `/backup` 命令族 + 20 个 MCP 工具）。
