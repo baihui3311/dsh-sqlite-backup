@@ -4,6 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { detectExecuteShape, executeHostTool } from '../dist/glue/host-tool.js'
+import { detectElectronFamily, stdioChildEnvInjection } from '../dist/glue/stdio-env.js'
 
 function singleCtx(exec) {
   return { tools: { execute: exec } }
@@ -57,4 +58,21 @@ test('host-tool: batch 形态 agent 透传 + 空 results 归一 tool_error', asy
 test('host-tool: 探测失败保守回退 single（tools 读取抛错时不误入 batch）', () => {
   const ctx = { get tools() { throw new Error('service unavailable') } }
   assert.equal(detectExecuteShape(ctx), 'single')
+})
+
+// ---------- v0.3.3 追加：stdio 子进程 Electron 环境注入（打包桌面版 node = Electron exe） ----------
+
+test('stdio-env: Electron-as-Node 内核（env 已带 RUN_AS_NODE）→ 注入幂等', () => {
+  const d = detectElectronFamily({ ELECTRON_RUN_AS_NODE: '1' }, { node: '24.0.0' })
+  assert.deepEqual(d, { envRunAsNode: '1', versionsElectron: undefined }, 'Electron-as-Node 模式下 versions.electron 不存在')
+  assert.deepEqual(stdioChildEnvInjection({ ELECTRON_RUN_AS_NODE: '1' }, { node: '24.0.0' }), { ELECTRON_RUN_AS_NODE: '1' })
+})
+
+test('stdio-env: GUI 主进程内嵌内核形态（versions.electron 存在）→ 注入', () => {
+  assert.deepEqual(stdioChildEnvInjection({}, { node: '24.0.0', electron: '38.2.0' }), { ELECTRON_RUN_AS_NODE: '1' })
+})
+
+test('stdio-env: 纯 Node 宿主（monorepo）→ 不注入（行为不变）', () => {
+  assert.deepEqual(stdioChildEnvInjection({}, { node: '24.0.0' }), {})
+  assert.deepEqual(stdioChildEnvInjection({ ELECTRON_RUN_AS_NODE: '0' }, { node: '24.0.0' }), {}, '非 "1" 值不视为 Electron-as-Node')
 })

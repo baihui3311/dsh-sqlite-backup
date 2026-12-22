@@ -15,6 +15,12 @@
   抛 `ToolBatchExecutionError`（cause：`executeToolBatch` 解构 `input.calls` 得 undefined），面板与
   `/backup` 命令面的全部工具调用不可用。修复：`glue/host-tool.ts` 按宿主服务形状探测（打包版独有
   `selectRoot`）自适应两种形态，对上层调用方透明。
+- **stdio 子进程 Electron 环境加固（追加取证后的防御性修复）**：打包桌面版的「node」即 Electron 可执行
+  文件（runtime/bin/node、dsh.cmd 与宿主内核 spawn 均显式 `ELECTRON_RUN_AS_NODE=1`）。取证确认正常装配
+  下该键经宿主内核环境继承至插件 stdio 子进程（scrubbedParentEnv 只剔 /KEY|PASSWORD|SECRET|TOKEN/i 与
+  DSH_*，不剔 ELECTRON_RUN_AS_NODE）；为防宿主装配演化（内核改内嵌 Electron 主进程、spawn 环境清洗等
+  场景），`glue/stdio-env.ts` 按 Electron 家族双条件（env 已带 RUN_AS_NODE=1 / process.versions.electron
+  存在）向 McpClient 挂载 config 的 env 显式幂等注入，纯 Node 宿主不注入、行为不变。
 - **令牌送达通道去宿主化加固（cookie 双通道）**：index-inject 依赖宿主注入机制，宿主演化已两次踩坑
   （v0.3.1 exports、v0.3.2 emit receiver 过滤）。新增同源 `GET /sqlite-backup/auth` 端点：校验通过后
   Set-Cookie 下发 capability token（HttpOnly + SameSite=Lax + Path=/sqlite-backup + Max-Age 7 天），

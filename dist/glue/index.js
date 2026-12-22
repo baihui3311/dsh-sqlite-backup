@@ -4,6 +4,7 @@ import * as McpClient from '@deepseek-ai/dsh-mcp-client';
 import { formatCard } from './cards.js';
 import { GLUE_CALL_PREFIX, isOwnCall, extractToolJson, additiveContent } from './result.js';
 import { executeHostTool } from './host-tool.js';
+import { stdioChildEnvInjection } from './stdio-env.js';
 import { setupWebPanel, createPanelCallTool } from './web.js';
 export const name = 'dsh-sqlite-backup';
 export const inject = ['commands', 'tools'];
@@ -169,6 +170,10 @@ export function apply(ctx) {
     const env = {};
     if (process.env.SQLITE_BACKUP_HOME)
         env.SQLITE_BACKUP_HOME = process.env.SQLITE_BACKUP_HOME;
+    // v0.3.3 追加固化：打包桌面版的 node 即 Electron exe——Electron 家族形态显式注入
+    // ELECTRON_RUN_AS_NODE=1，保证 server.mjs 始终以 Node 模式运行（正常装配下该键已由
+    // 宿主内核环境继承，此处幂等注入；纯 Node 宿主不注入，行为不变）。
+    Object.assign(env, stdioChildEnvInjection(process.env, process.versions));
     ctx.plugin(McpClient, {
         serverName: 'sqlite_backup',
         transport: 'stdio',
