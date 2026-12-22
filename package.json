@@ -1,6 +1,6 @@
 {
   "name": "dsh-sqlite-backup",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": false,
   "description": "SQLite 本机扫描 + 定时备份 DSH 插件（纯 Node/TS，零原生依赖）",
   "type": "module",

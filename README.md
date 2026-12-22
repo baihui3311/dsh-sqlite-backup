@@ -147,6 +147,13 @@ gzip 压缩（`.db.gz`）· keep_count=30、保底 1 份不可关 · 全部本�
    构造器（`glue/brand.ts`），运行时行为零差异；`ToolCallId` 同步本地化。glue 对宿主包的运行时导入从此
    仅剩 `@deepseek-ai/dsh-mcp-client` 主入口（exports `.` 白名单内）；`npm run build` 内置
    `scripts/check-host-imports.mjs` 静态合规检查（对照打包版 exports 白名单实测清单），防同类回归。
+8. **（v0.3.2）index-inject 监听以 global 选项注册（打包版面板 401 修复）**：打包版宿主
+   （webserver 0.3.0-rc.x + cordis 4.2.1）分发 `webserver/index-inject` 时以 WebServer 服务实例为 receiver，
+   cordis 按 Service 的 isolate filter 过滤监听者；插件 ctx 与 webServer 服务在打包形态分属不同 isolate 域，
+   glue 的 token 注入监听曾被静默过滤 → 页面无 `__SQLITE_BACKUP_TOKEN__` → 面板 API 全部 401（开发
+   monorepo 0.2.x 分发无 receiver 不过滤，故仅打包形态暴露）。现以 `{ global: true }` 注册（cordis 官方
+   出口），两版宿主行为一致；token 每次启动随机生成、刷新页面即取新 token、轮换后旧 token 401 的语义不变。
+   机制级复现与回归用例见 CHANGELOG 0.3.2。
 
 ## 已知风险（供评审/验收）
 

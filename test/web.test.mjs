@@ -287,6 +287,17 @@ test('web: W-1 注册成功幂等（inject 回调 + 同步 tryRegister 只注册
   assert.equal(unregistered, 1)
 })
 
+test('web: v0.3.2 index-inject 监听必须以 global 选项注册（打包版宿主 Service isolate filter 否则静默过滤 → 401）', () => {
+  const seen = []
+  const svc = { register: () => () => { }, getOrigin: () => ORIGIN }
+  const ctx = fakeCtx(svc)
+  ctx.on = (event, listener, options) => { seen.push({ event, options }); return () => { } }
+  setupWebPanel(ctx, async () => ({ ok: true }))
+  const inject = seen.find((s) => s.event === 'webserver/index-inject')
+  assert.ok(inject, 'index-inject 监听已注册')
+  assert.equal(inject.options?.global, true, '必须携带 global:true（否则打包版宿主按 Service isolate filter 过滤掉注入行）')
+})
+
 test('web: W-1 注册连续失败 3 次后停止重试（约 100 条/5 分钟刷屏 → 2 条诊断日志）', async () => {
   let attempts = 0
   const svc = { register: () => { attempts++; throw new Error('duplicate route path') }, getOrigin: () => ORIGIN }

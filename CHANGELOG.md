@@ -3,6 +3,29 @@
 所有对外可见的变更记录于此。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本语义遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## [0.3.2] - 2026-12-21
+
+兼容性修复：打包桌面版 DSH 下 Web 面板 API 全部 401（capability token 未送达页面）。
+
+### Fixed
+
+- **打包版面板 401（index-inject 注入行被静默过滤）**：打包版宿主（webserver 0.3.0-rc.x + cordis 4.2.1）
+  的 `webserver/index-inject` 分发以 WebServer 服务实例为 dispatch receiver（`ctx.emit(this, …)`），
+  cordis 按 Service 的 isolate filter 过滤监听者；插件上下文与 webServer 服务在打包形态分属不同
+  isolate 域，glue 的 token 注入监听被过滤 → index 页面拿不到 `__SQLITE_BACKUP_TOKEN__` → 面板 API
+  全部 401（面板五视图与同源路由不受影响——路由注册走服务解析、不经事件过滤）。开发 monorepo 宿主
+  （webserver 0.2.x）分发不带 receiver、无过滤，同代码一直正常，故仅在打包安装形态暴露。
+  修复：`webserver/index-inject` 监听以 `{ global: true }` 注册（cordis 官方出口："Receive the event
+  regardless of context filter checks"）——打包版与 monorepo 版宿主行为一致，token 下发/轮换语义不变。
+- 机制级复现（本地以 asar 提取的打包真实产物 cordis 4.2.1 驱动）：插件域与服务域 isolate 分离时，
+  普通监听收不到注入行、`{ global: true }` 监听正常收到；旧版分发形态（无 receiver）两种监听都收到——
+  与缺陷现象及修复预期完全一致。新增回归用例锁定监听必须携带 global 选项。
+
+### Changed
+
+- 无功能变化：20 个 MCP 工具、`/backup` 命令族、Web 面板、安全边界（同源校验、token 恒时比较、白名单）
+  均零改动。
+
 ## [0.3.1] - 2026-12-21
 
 兼容性修复：打包安装版 DSH（app.asar 形态）下插件加载即失败的导入错误。
