@@ -82,37 +82,66 @@ window.__ModuleLoader__.load({
 		// ---------- API 封装（同源相对路径 + capability token 双通道：header 或 HttpOnly cookie） ----------
 		// v0.3.3：页面加载即请求 auth 端点建立 cookie 通道（宿主注入失效时令牌仍可送达）；
 		// header 通道保留（window.__SQLITE_BACKUP_TOKEN__ 存在时照旧回传），服务端双通道任一命中即可。
-		// authReady 共享 promise：首次 API 前等待 cookie 建立，消除竞态（auth 同源本地，延迟可忽略）。
-		let authReady = Promise.resolve();
-		try { authReady = fetch("sqlite-backup/auth", { cache: "no-store" }).then(() => { }).catch(() => { }); } catch (e) { /* 环境不支持 fetch/相对 URL 时同步抛——不阻塞，header 通道或既有 cookie 仍可命中 */ }
+		// v0.3.4 热安装时序加固（真机复现）：市场装插件后宿主热加载窗口内（实测 0~6s）auth 可能 404/405
+		// （路由未注册）、API 可能 404/405/宿主层 401（非 JSON）/glue invalid_token（cookie 未及建立）/
+		// 200+tool_error（MCP stdio 连接中）——均为瞬态。启动窗口（60s）内按指数退避重试（0.5s 起步、
+		// 上限 8s），期间调用方处于加载态不闪错误卡；窗口耗尽才按原语义抛错。
+		// 窗口时长可经 window.__SQLITE_BACKUP_BOOT_WINDOW__ 覆盖（测试 seam；宿主运行期不设置）。
+		const BOOT_WINDOW_MS = Number(window.__SQLITE_BACKUP_BOOT_WINDOW__) || 60000;
+		const bootTime = Date.now();
+		const bootSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+		const TRANSIENT_CODES = ["http_404", "http_405", "invalid_token", "http_401", "tool_error", "backend_unavailable"];
+		const inBootWindow = () => Date.now() - bootTime < BOOT_WINDOW_MS;
+		let authReady = (async () => {
+			for (let attempt = 0; ; attempt++) {
+				try {
+					const r = await fetch("sqlite-backup/auth", { cache: "no-store" });
+					if (r.ok) return;
+					if (![404, 405, 401, 403].includes(r.status)) return;
+				} catch (e) { /* 网络瞬断同样走重试窗口 */ }
+				if (!inBootWindow()) return;
+				await bootSleep(Math.min(8000, 500 * 2 ** attempt));
+			}
+		})();
 		async function api(op, args) {
 			try { await authReady; } catch { /* auth 失败不阻塞——header 通道或既有 cookie 仍可命中 */ }
-			const token = window.__SQLITE_BACKUP_TOKEN__ || "";
-			const opts = {
-				method: "POST", cache: "no-store",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(args || {})
-			};
-			if (token) opts.headers["x-sqlite-backup-token"] = token;
-			// W-3：fetch 兜底超时（65s，略大于宿主 60s 工具超时），避免请求永久悬挂占用轮询
-			if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") opts.signal = AbortSignal.timeout(65000);
-			return fetch("sqlite-backup/api/" + op, opts)
-				.then((r) => r.json().catch(() => null).then((j) => ({ http: r.status, j })))
-				.then(({ http, j }) => {
-					if (http === 200 && j && j.ok !== false) return j;
-					const e = (j && j.error) || {};
-					const err = new Error(e.message || (http === 401
-						? "capability token 缺失或不符（已尝试 cookie 通道仍被拒：请刷新页面重建凭据；若仍失败请检查插件版本与宿主重启状态）"
-						: http === 403 ? "跨源请求被拒绝" : "请求失败 HTTP " + http));
-					err.code = e.code || "http_" + http;
-					throw err;
-				})
-				.catch((e) => {
-					if (e && e.code) throw e;
+			let attempt = 0;
+			for (;;) {
+				let resp;
+				try {
+					const token = window.__SQLITE_BACKUP_TOKEN__ || "";
+					const opts = {
+						method: "POST", cache: "no-store",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify(args || {})
+					};
+					if (token) opts.headers["x-sqlite-backup-token"] = token;
+					// W-3：fetch 兜底超时（65s，略大于宿主 60s 工具超时），避免请求永久悬挂占用轮询
+					if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") opts.signal = AbortSignal.timeout(65000);
+					resp = await fetch("sqlite-backup/api/" + op, opts);
+				} catch (e) {
+					if (inBootWindow()) { await bootSleep(Math.min(8000, 500 * 2 ** attempt++)); if (inBootWindow()) continue; }
 					const err = new Error("后端不可用：无法连接宿主同源路由（" + String((e && e.message) || e) + "）");
 					err.code = "backend_unavailable";
 					throw err;
-				});
+				}
+				const j = await resp.json().catch(() => null);
+				if (resp.status === 200 && j && j.ok !== false) return j;
+				const e = (j && j.error) || {};
+				const code = e.code || "http_" + resp.status;
+				let message = e.message || (resp.status === 401
+					? "capability token 缺失或不符（已尝试 cookie 通道仍被拒：请刷新页面重建凭据；若仍失败请检查插件版本与宿主重启状态）"
+					: resp.status === 403 ? "跨源请求被拒绝" : "请求失败 HTTP " + resp.status);
+				// 热装/初始化窗口内的瞬态失败 → 退避重试；窗口耗尽保留末次错误语义抛出
+				if (TRANSIENT_CODES.includes(code) && inBootWindow()) {
+					await bootSleep(Math.min(8000, 500 * 2 ** attempt++));
+					if (inBootWindow()) continue;
+					message = "插件初始化中（宿主热加载窗口已超时）：" + message;
+				}
+				const err = new Error(message);
+				err.code = code;
+				throw err;
+			}
 		}
 
 		// 轮询助手：返回取消函数；组件卸载时必须取消。
